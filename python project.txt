@@ -1,0 +1,175 @@
+import numpy as np
+import pandas as pd
+from datetime import datetime, timedelta
+import hashlib
+
+class ElectricityPortal:
+    def __init__(self):
+        self.users = pd.DataFrame(columns=['user_id', 'username', 'password_hash', 'role', 'email'])
+        self.consumption = pd.DataFrame(columns=['record_id', 'user_id', 'date', 'units', 'cost'])
+        self.current_user = None
+        self.setup_data()
+    
+    def hash_password(self, pwd):
+        return hashlib.sha256(pwd.encode()).hexdigest()
+    
+    def setup_data(self):
+        # Create users with Kushagra (admin) and Lakshya (clients)
+        users_data = [
+            {'user_id': 1, 'username': 'kushagra', 'password_hash': self.hash_password('admin123'), 'role': 'admin', 'email': 'kushagra@electric.com'},
+            {'user_id': 2, 'username': 'lakshya', 'password_hash': self.hash_password('client123'), 'role': 'client', 'email': 'lakshya@email.com'},
+            {'user_id': 3, 'username': 'lakshya2', 'password_hash': self.hash_password('client123'), 'role': 'client', 'email': 'lakshya2@email.com'}
+        ]
+        self.users = pd.DataFrame(users_data)
+        
+        # Generate consumption data for clients
+        np.random.seed(42)
+        records = []
+        rec_id = 1
+        for uid in [2, 3]:
+            for day in range(30):
+                date = datetime.now() - timedelta(days=30-day)
+                units = max(round(np.random.normal(25, 5), 2), 0)  # Prevent negative values
+                cost = round(units * 0.12, 2)
+                records.append({
+                    'record_id': rec_id,
+                    'user_id': uid,
+                    'date': date,
+                    'units': units,
+                    'cost': cost
+                })
+                rec_id += 1
+        self.consumption = pd.DataFrame(records)
+    
+    def login(self, username, password):
+        pwd_hash = self.hash_password(password)
+        user = self.users[(self.users['username'] == username) & (self.users['password_hash'] == pwd_hash)]
+        if not user.empty:
+            self.current_user = user.iloc[0].to_dict()
+            print(f"✓ Welcome {username.title()} ({self.current_user['role'].upper()})")
+            return True
+        else:
+            print("✗ Invalid login")
+            return False
+    
+    def logout(self):
+        if self.current_user:
+            print(f"Logged out {self.current_user['username'].title()}")
+            self.current_user = None
+
+    # ---------- ADMIN FUNCTIONS ----------
+    def view_all_users(self):
+        if not self.current_user or self.current_user['role'] != 'admin':
+            print("✗ Admin access required")
+            return
+        print("\n" + "="*70)
+        print("ALL USERS - ADMIN VIEW")
+        print("="*70)
+        print(self.users[['user_id', 'username', 'role', 'email']])
+        print("="*70 + "\n")
+    
+    def system_report(self):
+        if not self.current_user or self.current_user['role'] != 'admin':
+            print("✗ Admin access required")
+            return
+        total_consumption = self.consumption['units'].sum()
+        total_revenue = self.consumption['cost'].sum()
+        avg_consumption = self.consumption['units'].mean()
+        print("\n" + "="*70)
+        print("SYSTEM REPORT")
+        print("="*70)
+        print(f"Total Users: {len(self.users)}")
+        print(f"Total Clients: {len(self.users[self.users['role'] == 'client'])}")
+        print(f"Total Consumption: {total_consumption:.2f} units")
+        print(f"Total Revenue: ${total_revenue:.2f}")
+        print(f"Average Daily Consumption: {avg_consumption:.2f} units")
+        print("="*70 + "\n")
+    
+    def view_all_consumption(self, user_id=None):
+        if not self.current_user or self.current_user['role'] != 'admin':
+            print("✗ Admin access required")
+            return
+        if user_id:
+            data = self.consumption[self.consumption['user_id'] == user_id].tail(10)
+            username = self.users[self.users['user_id'] == user_id]['username'].values[0]
+            title = f"CONSUMPTION DATA FOR {username.upper()}"
+        else:
+            data = self.consumption.tail(20)
+            title = "ALL CONSUMPTION DATA - LAST 20 RECORDS"
+        print("\n" + "="*70)
+        print(title)
+        print("="*70)
+        print(data[['record_id', 'user_id', 'date', 'units', 'cost']])
+        print("="*70 + "\n")
+
+    # ---------- CLIENT FUNCTIONS ----------
+    def my_consumption(self):
+        if not self.current_user:
+            print("✗ Please login")
+            return
+        if self.current_user['role'] == 'admin':
+            print("✗ This is a client function.")
+            return
+        data = self.consumption[self.consumption['user_id'] == self.current_user['user_id']].tail(10)
+        print("\n" + "="*70)
+        print(f"{self.current_user['username'].upper()}'S CONSUMPTION (Last 10 days)")
+        print("="*70)
+        print(data[['date', 'units', 'cost']])
+        print("="*70 + "\n")
+    
+    def my_stats(self):
+        if not self.current_user:
+            print("✗ Please login")
+            return
+        if self.current_user['role'] == 'admin':
+            print("✗ This is a client function.")
+            return
+        data = self.consumption[self.consumption['user_id'] == self.current_user['user_id']]
+        units = data['units'].values
+        print("\n" + "="*70)
+        print(f"{self.current_user['username'].upper()}'S STATISTICS")
+        print("="*70)
+        print(f"Total Consumption: {np.sum(units):.2f} units")
+        print(f"Average Daily: {np.mean(units):.2f} units")
+        print(f"Maximum: {np.max(units):.2f} units")
+        print(f"Minimum: {np.min(units):.2f} units")
+        print(f"Standard Deviation: {np.std(units):.2f}")
+        print(f"Total Cost: ${data['cost'].sum():.2f}")
+        print("="*70 + "\n")
+    
+    def compare_with_average(self):
+        if not self.current_user:
+            print("✗ Please login")
+            return
+        if self.current_user['role'] == 'admin':
+            print("✗ This is a client function.")
+            return
+        my_data = self.consumption[self.consumption['user_id'] == self.current_user['user_id']]
+        my_avg = my_data['units'].mean()
+        system_avg = self.consumption['units'].mean()
+        diff = ((my_avg - system_avg) / system_avg) * 100
+        print("\n" + "="*70)
+        print(f"{self.current_user['username'].upper()}'S COMPARISON WITH SYSTEM AVERAGE")
+        print("="*70)
+        print(f"Your Average Daily: {my_avg:.2f} units")
+        print(f"System Average: {system_avg:.2f} units")
+        print(f"Difference: {diff:+.2f}%")
+        print(f"You consume {abs(diff):.2f}% {'MORE' if diff > 0 else 'LESS'} than average")
+        print("="*70 + "\n")
+
+# ---------- DEMO ----------
+portal = ElectricityPortal()
+
+# Admin Demo
+portal.login('kushagra', 'admin123')
+portal.view_all_users()
+portal.system_report()
+portal.view_all_consumption(user_id=2)
+portal.logout()
+
+# Client Demo
+portal.login('lakshya', 'client123')
+portal.my_consumption()
+portal.my_stats()
+portal.compare_with_average()
+portal.logout()
